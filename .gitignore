@@ -1,0 +1,34 @@
+# Local builds, installers, diagnostics and backups
+/build/
+/release/
+*.exe
+*.pdb
+*.log
+*.zip
+*.bak
+*.tmp
+*.orig
+
+# Include only the release artwork, its source and the README screenshot.
+/design/
+/Dial.ico
+/assets/*
+!/assets/hive-volume.png
+/icons/*
+!/icons/Draw.cs
+!/icons/Release.cs
+!/icons/HiveVolume.svg
+!/icons/HiveVolume.ico
+!/icons/HiveVolume-dark.ico
+!/icons/HiveVolume-light.ico
+
+# Local tools and settings
+.vs/
+.vscode/
+*.user
+*.suo
+.env
+.env.*
+Thumbs.db
+Desktop.ini
+.DS_Store

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="350" height="350" viewBox="-6.818181818 -6.818181818 363.636363636 363.636363636">
+  <title>Hive Volume</title>
+  <rect id="tile" x="-6.818181818" y="-6.818181818" width="363.636363636" height="363.636363636" rx="70.649350649" fill="#3D3038"/>
+  <!-- Both rings and the pointer cap share (175,175). Reflect across x+y=350.
+       Each fillet center is 108-18 from the center and 23+18 from the axis,
+       so its distance along the pointer is sqrt(90^2 - 41^2). -->
+  <path id="dial" fill="#D8D9D4" fill-rule="evenodd" d="
+    M35.5 175
+    A139.5 139.5 0 1 1 175 314.5
+    H82.5
+    A47 47 0 0 1 35.5 267.5
+    Z
+    M72.227407329 208.193285402
+    A108 108 0 1 1 141.806714598 277.772592671
+    A18 18 0 0 1 134.611006770 247.915905164
+    L191.263455967 191.263455967
+    A23 23 0 0 0 191.263455967 158.736544033
+    A23 23 0 0 0 158.736544033 158.736544033
+    L102.084094836 215.388993230
+    A18 18 0 0 1 72.227407329 208.193285402
+    Z"/>
+  <circle id="marker" cx="82.5" cy="267.5" r="24.2" fill="#D94046"/>
+</svg>
