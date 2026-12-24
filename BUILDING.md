@@ -44,7 +44,7 @@ Install NSIS 3 and put `makensis.exe` on PATH or supply its path with `-MakeNsis
 .\Build.ps1 -Setup
 ```
 
-The build writes `HiveVolume-Setup.exe` to the repository root and places both release files in `release\<version>\`.
+The build writes `HiveVolume.Setup.<version>.exe` to the repository root and places both release files in `release\<version>\`. The installer filename uses the app version without the leading `v` from the Git tag.
 
 - `HiveVolume.Setup.<version>.exe` installs the app for the current Windows account.
 - `HiveVolume.exe` runs directly from its folder.
@@ -64,5 +64,5 @@ The test installer uses `build\HiveVolume-Test\` and `HKCU\Software\HiveVolume-S
 
 - [HiveInput.cs](HiveInput.cs) reads Windows Raw Input reports from the Hive II consumer controls (`0B05:1BC4 MI_01` and `0B05:1BB7 MI_02`). Matching events on the other interface within 25 ms count as a single action.
 - [Audio.cs](Audio.cs) checks the default multimedia playback device on every action. It uses Windows Core Audio to adjust that device only when the Hive playback endpoint (`0B05:1BB7 MI_00`) is active and a different device is the default.
-- [Program.cs](Program.cs) manages the tray icon and the optional `HiveVolume` entry in the current user's Windows Run key. Turn off **Start at sign-in** before moving the portable executable or switching to the installed copy.
+- [Program.cs](Program.cs) manages the tray icon and the optional `HiveVolume` entry in the current user's Windows Run key.
 - [TrayMenu.cs](TrayMenu.cs) and [NativeMenu.cs](NativeMenu.cs) use a standard Win32 popup menu. The app runs locally without a service, extra drivers or a network connection.

@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using System;
 using System.Drawing;
 using System.IO;
@@ -124,8 +125,58 @@ namespace HiveVolume
             RunLoop(open, true, input);
         }
 
+        private void TestStartup()
+        {
+            const string exe = @"C:\Programs\Hive Volume\HiveVolume.exe";
+            const string portable = @"""D:\Old Folder\HiveVolume.exe""";
+            string path = @"Software\HiveVolume-Menu-Test-" + Guid.NewGuid().ToString("N");
+            using (var key = Registry.CurrentUser.CreateSubKey(path))
+            try
+            {
+                StartupEntry entry = null;
+                Action refresh = () => {
+                    entry = new StartupEntry(key, exe);
+                    StartupChecked = entry.IsCurrent;
+                    StartupEnabled = entry.CanChange;
+                };
+                Action toggle = () => entry.Toggle(key);
+                StartupRequested += toggle;
+                refresh();
+                Check(StartupEnabled && !StartupChecked, "First install should allow startup");
+                Dispatch(Startup);
+                refresh();
+                Check(StartupEnabled && StartupChecked, "Startup check missing");
+                Dispatch(Startup);
+                Check(key.GetValue("HiveVolume") == null, "Could not turn off startup");
+                key.SetValue("HiveVolume", portable);
+                refresh();
+                Check(StartupEnabled && !StartupChecked, "Moved portable path locked the menu");
+                Dispatch(Startup);
+                Check((string)key.GetValue("HiveVolume") == "\"" + exe + "\"", "Startup transfer failed");
+                refresh();
+                key.SetValue("HiveVolume", portable);
+                bool changed = false;
+                try { Dispatch(Startup); }
+                catch (InvalidOperationException) { changed = true; }
+                Check(changed && (string)key.GetValue("HiveVolume") == portable, "Overwrote a newer setting");
+                foreach (var custom in new[] { portable + " --custom", @"""D:\Other.exe""", @"""relative\HiveVolume.exe""" })
+                {
+                    key.SetValue("HiveVolume", custom);
+                    refresh();
+                    Check(!StartupEnabled && !StartupChecked, "Unexpected command accepted");
+                    Dispatch(Startup);
+                    Check((string)key.GetValue("HiveVolume") == custom, "Unexpected command overwritten");
+                }
+                StartupRequested -= toggle;
+                StartupEnabled = true;
+                Console.WriteLine("Startup toggle, path transfer and custom command checks passed.");
+            }
+            finally { Registry.CurrentUser.DeleteSubKey(path); }
+        }
+
         private void Test()
         {
+            TestStartup();
             var point = new Point(600, 480);
             var when = new DateTime(2026, 12, 24, 21, 20, 0);
             int opened = 0, commands = 0, quits = 0;

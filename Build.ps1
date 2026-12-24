@@ -17,14 +17,18 @@ function Build-HiveVolume([string]$Output) {
 
 function Copy-HiveRelease {
     $app = Get-Item -LiteralPath 'build\release\HiveVolume.exe'
-    $installer = Get-Item -LiteralPath 'HiveVolume-Setup.exe'
-    $version = $installer.VersionInfo.FileVersion
+    $version = $app.VersionInfo.ProductVersion
     if ($version -notmatch '^\d+\.\d+\.\d+$' -or $app.VersionInfo.FileVersion -ne "$version.0") {
         throw 'The app and setup versions must match.'
     }
+    $installer = Get-Item -LiteralPath "HiveVolume.Setup.$version.exe"
+    if ($installer.VersionInfo.FileVersion -ne $version) {
+        throw 'The app and setup versions must match.'
+    }
+    Write-Output "Built $($installer.FullName)"
     $folder = New-Item -ItemType Directory -Force -Path "release\$version"
     Copy-Item -LiteralPath $app.FullName -Destination $folder.FullName
-    Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $folder.FullName "HiveVolume.Setup.$version.exe")
+    Copy-Item -LiteralPath $installer.FullName -Destination $folder.FullName
     Write-Output "Packaged $($folder.FullName)"
 }
 
@@ -63,7 +67,7 @@ try {
     }
     if ($TestMenu) {
         [void](New-Item -ItemType Directory -Force 'build')
-        & $compiler /nologo /warnaserror /target:exe /out:build\TrayMenuTests.exe HiveInput.cs Audio.cs TrayMenu.cs NativeMenu.cs tests\TrayMenuTests.cs
+        & $compiler /nologo /warnaserror /target:exe /main:HiveVolume.TrayMenu /out:build\TrayMenuTests.exe HiveInput.cs Audio.cs TrayMenu.cs NativeMenu.cs Program.cs tests\TrayMenuTests.cs
         if ($LASTEXITCODE -ne 0) { throw 'Menu test build failed.' }
         & .\build\TrayMenuTests.exe
         if ($LASTEXITCODE -ne 0) { throw 'Menu tests failed.' }
@@ -75,7 +79,6 @@ try {
         if ($Setup) {
             & $nsis /V2 setup\HiveVolume.nsi
             if ($LASTEXITCODE -ne 0) { throw 'Setup compilation failed.' }
-            Write-Output "Built $PSScriptRoot\HiveVolume-Setup.exe"
             Copy-HiveRelease
         }
         if ($TestSetup) {

@@ -1,3 +1,7 @@
+# HiveVolume 1.0.1 bugfix
+
+Download **HiveVolume.Setup.1.0.1.exe** to update. Choose **Quit** in the tray menu before running Setup.
+
 # Hive Volume v1.0.0
 
 Use the ROG Strix Hive II knob with the Windows default playback device. Switch between your DAC, speakers and headphones without changing anything in Hive Volume.

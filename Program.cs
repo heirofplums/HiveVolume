@@ -5,14 +5,15 @@ using System.Drawing;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Hive Volume")]
 [assembly: AssemblyProduct("Hive Volume")]
 [assembly: AssemblyCompany("heirofplums")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 
 namespace HiveVolume
 {
@@ -48,11 +49,53 @@ namespace HiveVolume
         }
     }
 
+    internal sealed class StartupEntry
+    {
+        private const string ValueName = "HiveVolume";
+        private readonly string command;
+        private readonly object original;
+
+        internal StartupEntry(RegistryKey key, string executable)
+        {
+            command = "\"" + executable + "\"";
+            original = Read(key);
+        }
+
+        private static object Read(RegistryKey key)
+        {
+            return key == null ? null : key.GetValue(ValueName, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+        }
+
+        internal bool IsCurrent
+        {
+            get { return command.Equals(original as string, StringComparison.OrdinalIgnoreCase); }
+        }
+
+        internal bool CanChange
+        {
+            get
+            {
+                // Recognize the quoted path we write even if the old file has moved.
+                // Leave custom commands and arguments alone.
+                return original == null || IsCurrent || Regex.IsMatch(
+                    original as string ?? "", @"\A""[A-Za-z]:\\(?:[^""\\]+\\)*HiveVolume\.exe""\z",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            }
+        }
+
+        internal void Toggle(RegistryKey key)
+        {
+            if (!CanChange || !object.Equals(original, Read(key)))
+                throw new InvalidOperationException("The startup entry changed. Reopen the tray menu and try again.");
+            if (IsCurrent) key.DeleteValue(ValueName, false);
+            else key.SetValue(ValueName, command, RegistryValueKind.String);
+        }
+    }
+
     internal sealed class Controller : IDisposable
     {
         private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        private const string AppName = "HiveVolume";
-        private static readonly string Command = "\"" + Application.ExecutablePath + "\"";
+        private StartupEntry startup;
         private readonly NotifyIcon tray = new NotifyIcon();
         private readonly TrayMenu menu;
         private readonly HiveInput input;
@@ -118,12 +161,12 @@ namespace HiveVolume
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
                 {
-                    var value = key == null ? null : key.GetValue(AppName);
-                    menu.StartupChecked = Command.Equals(value as string, StringComparison.OrdinalIgnoreCase);
-                    menu.StartupEnabled = value == null || menu.StartupChecked;
+                    startup = new StartupEntry(key, Application.ExecutablePath);
+                    menu.StartupChecked = startup.IsCurrent;
+                    menu.StartupEnabled = startup.CanChange;
                 }
             }
-            catch (Exception) { menu.StartupEnabled = false; }
+            catch (Exception) { menu.StartupChecked = menu.StartupEnabled = false; }
         }
 
         private void ToggleStartup()
@@ -132,12 +175,7 @@ namespace HiveVolume
             try
             {
                 using (var key = Registry.CurrentUser.CreateSubKey(RunKey))
-                {
-                    object current = key.GetValue(AppName);
-                    if (current == null) key.SetValue(AppName, Command);
-                    else if (Command.Equals(current as string, StringComparison.OrdinalIgnoreCase))
-                        key.DeleteValue(AppName, false);
-                }
+                    startup.Toggle(key);
             }
             catch (Exception ex)
             {

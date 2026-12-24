@@ -18,11 +18,11 @@ Switch from your headphones to your speakers and turn the knob. You're now adjus
 
 ## Installing it
 
-If you just want the knob to work, **go to Releases on the right** and download `HiveVolume.Setup.1.0.0.exe`. You can skip Git entirely.
+If you just want the knob to work, **go to Releases on the right** and download the latest `HiveVolume.Setup` installer. You can skip Git entirely.
 
 Check **Start Hive Volume when I sign in to Windows** if you want it to run at startup. It's off by default.
 
-For the portable version, download `HiveVolume.exe` and run it from the folder where you plan to keep it. Turn off **Start at sign-in** before moving it.
+For the portable version, run `HiveVolume.exe` from the folder where you plan to keep it.
 
 ## Using it
 

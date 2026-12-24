@@ -35,7 +35,12 @@ function Invoke-HiveTestBinary([string]$File, [string[]]$Options = @()) {
     if ((Read-LiveStartup) -cne $originalStartup) { throw 'The live HiveVolume startup value changed.' }
 }
 
-function Test-HiveInstall([bool]$Startup, [string[]]$Options = @()) {
+function Read-HiveTestStartup {
+    [Microsoft.Win32.Registry]::GetValue(
+        'HKEY_CURRENT_USER\Software\HiveVolume-Setup-Test\Run', 'HiveVolume', $null)
+}
+
+function Test-HiveInstall($ExpectedCommand, [string[]]$Options = @()) {
     Invoke-HiveTestBinary $setup $Options
     $registration = Get-ItemProperty -LiteralPath "$root\Uninstall"
     if ($registration.DisplayName -cne $product -or $registration.Publisher -cne $publisher -or
@@ -48,10 +53,10 @@ function Test-HiveInstall([bool]$Startup, [string[]]$Options = @()) {
     if ((Get-FileHash -LiteralPath $app).Hash -ne (Get-FileHash -LiteralPath "$build\release\HiveVolume.exe").Hash) {
         throw 'Installed executable does not match the release build.'
     }
-    $actual = [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\HiveVolume-Setup-Test\Run', 'HiveVolume', $null)
-    $expected = if ($Startup) { '"' + $app + '"' } else { $null }
-    if ($actual -cne $expected) { throw 'Unexpected startup command.' }
-    Write-Output "Verified Hive Volume with startup set to $Startup."
+    $actual = Read-HiveTestStartup
+    if ($actual -cne $ExpectedCommand) {
+        throw "Expected startup command '$ExpectedCommand', got '$actual'."
+    }
 }
 
 if ((Test-Path -LiteralPath $folder) -or (Test-Path -LiteralPath $root)) {
@@ -69,16 +74,50 @@ if ($version -notmatch '^\d+\.\d+\.\d+$' -or $setupInfo.FileVersion -cne $versio
 }
 Write-Output "Verified app and installer version $version."
 Write-Output 'Verified name-only file titles, product names, publisher and empty comments.'
+$installed = '"' + $app + '"'
+$portable = '"' + $build + '\release\HiveVolume.exe"'
+$missing = '"' + $build + '\Moved portable copy\HiveVolume.exe"'
+$foreign = @(('"' + $build + '\Other.exe"'), ($portable + ' --custom'), ($portable + ' ' + $missing), '"relative\HiveVolume.exe"')
 try {
-    Test-HiveInstall $false
+    Test-HiveInstall $null
     # Reinstalling should clear any unused icon setting.
     Set-ItemProperty -LiteralPath "$root\Uninstall" -Name HiveVolumeIcon -Value 'test-value'
-    Test-HiveInstall $true @('/STARTUP=1')
-    Test-HiveInstall $true
-    Test-HiveInstall $false @('/STARTUP=0')
-    Test-HiveInstall $false
-    Test-HiveInstall $true @('/STARTUP=1')
+    Test-HiveInstall $installed @('/STARTUP=1')
+    Test-HiveInstall $installed
+    Test-HiveInstall $null @('/STARTUP=0')
+    Test-HiveInstall $null
+    Test-HiveInstall $installed @('/STARTUP=1')
+    Write-Output 'Verified fresh install, startup choices and upgrade defaults.'
+
+    # The portable copy took over startup. Removing the installed copy must
+    # leave that entry intact for the next fresh install to pick up.
+    Set-ItemProperty -LiteralPath "$root\Run" -Name HiveVolume -Value $portable
+    Invoke-HiveTestBinary $remove
+    if ((Read-HiveTestStartup) -cne $portable -or (Test-Path -LiteralPath $folder) -or
+        (Test-Path -LiteralPath "$root\Uninstall")) {
+        throw 'Uninstall failed to preserve only the portable startup entry.'
+    }
+    Test-HiveInstall $installed
+    Set-ItemProperty -LiteralPath "$root\Run" -Name HiveVolume -Value $missing
+    Test-HiveInstall $installed
+    Set-ItemProperty -LiteralPath "$root\Run" -Name HiveVolume -Value $portable
+    Test-HiveInstall $null @('/STARTUP=0')
+    Write-Output 'Verified startup migration from existing and missing copies, and explicit opt-out.'
+
+    foreach ($command in $foreign) {
+        Set-ItemProperty -LiteralPath "$root\Run" -Name HiveVolume -Value $command
+        Test-HiveInstall $command @('/STARTUP=1')
+        Test-HiveInstall $command @('/STARTUP=0')
+    }
+    Write-Output 'Verified unrelated commands and custom arguments are preserved.'
+    Set-ItemProperty -LiteralPath "$root\Run" -Name HiveVolume -Value $missing
+    Test-HiveInstall $installed @('/STARTUP=1')
 } finally {
+    # On failure, clean up only values seeded by this test. The uninstaller
+    # must remove its own startup command for the final assertion to pass.
+    if ((Read-HiveTestStartup) -cin ($foreign + @($portable, $missing))) {
+        Remove-ItemProperty -LiteralPath "$root\Run" -Name HiveVolume
+    }
     if ((Test-Path -LiteralPath $remove -PathType Leaf) -and (Test-Path -LiteralPath "$root\Uninstall")) {
         Invoke-HiveTestBinary $remove
     }

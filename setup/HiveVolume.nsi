@@ -10,7 +10,8 @@ AllowSkipFiles off
 !include nsDialogs.nsh
 !include LogicLib.nsh
 
-!define VERSION "1.0.0"
+!getdllversion "..\build\release\HiveVolume.exe" APP_VERSION_
+!define VERSION "${APP_VERSION_1}.${APP_VERSION_2}.${APP_VERSION_3}"
 !define PUBLISHER "heirofplums"
 !define APP "$INSTDIR\HiveVolume.exe"
 !define COMMAND '"$INSTDIR\HiveVolume.exe"'
@@ -30,7 +31,7 @@ AllowSkipFiles off
   !define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
   !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\HiveVolume"
   !define SHORTCUT "$SMPROGRAMS\Hive Volume.lnk"
-  OutFile "..\HiveVolume-Setup.exe"
+  OutFile "..\HiveVolume.Setup.${VERSION}.exe"
 !endif
 
 Name "${PRODUCT}"
@@ -54,6 +55,7 @@ Page custom Options OptionsLeave
 !insertmacro MUI_LANGUAGE "English"
 
 Var Startup
+Var StartupOriginal
 Var StartupLocked
 Var StartupControl
 Var LaunchControl
@@ -83,11 +85,27 @@ Function .onInit
 
   StrCpy $Startup ${BST_UNCHECKED}
   StrCpy $StartupLocked 0
-  ReadRegStr $0 HKCU "${RUN}" "HiveVolume"
-  ${If} $0 == '${COMMAND}'
+  ReadRegStr $StartupOriginal HKCU "${RUN}" "HiveVolume"
+  ${If} $StartupOriginal == '${COMMAND}'
     StrCpy $Startup ${BST_CHECKED}
-  ${ElseIf} $0 != ""
-    StrCpy $StartupLocked 1
+  ${ElseIf} $StartupOriginal != ""
+    ; A previous copy may have moved. Accept only our single quoted
+    ; executable path, never a launcher or a command with arguments.
+    StrCpy $1 $StartupOriginal "" 1
+    StrCpy $1 $1 -1
+    StrCpy $2 $1 2 1
+    StrCpy $3 $1 "" -15
+    System::Call 'shlwapi::StrChrW(w r1, i 34) p.r4'
+    System::Call 'shlwapi::PathGetDriveNumberW(w r1) i.r5'
+    ${If} $StartupOriginal == '"$1"'
+    ${AndIf} $2 == ":\"
+    ${AndIf} $3 == "\HiveVolume.exe"
+    ${AndIf} $4 P= 0
+    ${AndIf} $5 >= 0
+      StrCpy $Startup ${BST_CHECKED}
+    ${Else}
+      StrCpy $StartupLocked 1
+    ${EndIf}
   ${EndIf}
   !ifdef TEST
     ${GetParameters} $0
@@ -122,7 +140,7 @@ Function Options
   ${NSD_SetState} $StartupControl $Startup
   ${If} $StartupLocked == 1
     EnableWindow $StartupControl 0
-    ${NSD_SetText} $StartupControl "Another copy already starts at sign-in"
+    ${NSD_SetText} $StartupControl "A custom startup command is already registered"
   ${EndIf}
   ${NSD_CreateCheckBox} 0 103u 100% 14u "&Launch Hive Volume after setup"
   Pop $LaunchControl
@@ -215,13 +233,13 @@ Section "Install"
   ; Recheck in case another process changed startup while Setup was open.
   ReadRegStr $0 HKCU "${RUN}" "HiveVolume"
   ClearErrors
-  ${If} $Startup == ${BST_CHECKED}
-  ${AndIf} $StartupLocked == 0
-  ${AndIf} $0 == ""
-    WriteRegStr HKCU "${RUN}" "HiveVolume" '${COMMAND}'
-  ${ElseIf} $Startup == ${BST_UNCHECKED}
-  ${AndIf} $0 == '${COMMAND}'
-    DeleteRegValue HKCU "${RUN}" "HiveVolume"
+  ${If} $StartupLocked == 0
+  ${AndIf} $0 == $StartupOriginal
+    ${If} $Startup == ${BST_CHECKED}
+      WriteRegStr HKCU "${RUN}" "HiveVolume" '${COMMAND}'
+    ${ElseIf} $0 != ""
+      DeleteRegValue HKCU "${RUN}" "HiveVolume"
+    ${EndIf}
   ${EndIf}
   IfErrors failed
   System::Call 'shell32::SHChangeNotify(i 0x2000, i 5, w "${APP}", p 0)'
@@ -256,7 +274,12 @@ Section "Uninstall"
   ${EndIf}
   DeleteRegKey HKCU "${ARP}"
   !ifdef TEST
-    DeleteRegKey /ifempty HKCU "${RUN}"
+    ; /ifempty only checks for subkeys, not remaining values.
+    ClearErrors
+    EnumRegValue $1 HKCU "${RUN}" 0
+    ${If} ${Errors}
+      DeleteRegKey /ifempty HKCU "${RUN}"
+    ${EndIf}
     DeleteRegKey /ifempty HKCU "${TESTROOT}"
   !endif
   Delete "$INSTDIR\Uninstall.exe"
